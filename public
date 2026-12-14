@@ -1,0 +1,37 @@
+const fallback = [
+  ["Rolla 31","Phelps","Rolla"],["St. James R-I","Phelps","St. James"],["Newburg R-II","Phelps","Newburg"],
+  ["Phelps County R-III","Phelps","Edgar Springs"],["Dent-Phelps R-III","Phelps","Salem"],
+  ["Crawford County R-I","Crawford","Bourbon"],["Crawford County R-II","Crawford","Cuba"],["Steelville R-III","Crawford","Steelville"],
+  ["Sullivan C-2","Crawford;Franklin","Sullivan"],["North Wood R-IV","Crawford","Crawford County"],
+  ["Franklin County R-II","Franklin","New Haven"],["Lonedell R-XIV","Franklin","Lonedell"],["Richwoods R-VII","Franklin;Washington","Richwoods"],
+  ["Spring Bluff R-XV","Franklin","Spring Bluff"],["Meramec Valley R-III","Franklin","Pacific area"],["St. Clair R-XIII","Franklin","St. Clair"],
+  ["Union R-XI","Franklin","Union"],["Washington School District","Franklin","Washington"],
+  ["Gasconade County R-I","Gasconade","Hermann"],["Gasconade County R-II","Gasconade","Owensville"],
+  ["Maries County R-II","Gasconade","Belle"],["Osage County R-I","Gasconade","Chamois"],["Osage County R-II","Gasconade","Linn"],
+  ["Kingston K-XIV","Washington","Cadet"],["Potosi R-III","Washington","Potosi"],["Valley R-VI","Washington","Caledonia"]
+].map(([name,counties,town])=>({name,counties:counties.split(";"),town,status:"UNCONFIRMED",detail:"No verified announcement loaded",checkedAt:null,sourceUrl:null}));
+
+let districts = fallback;
+const $ = s => document.querySelector(s);
+function statusClass(s){return ({CLOSED:"closed",DELAYED:"delayed",OPEN:"open"})[s]||"unknown"}
+function render(){
+  const c=$("#county").value, q=$("#search").value.toLowerCase();
+  const rows=districts.filter(d=>(c==="all"||d.counties.includes(c))&&(`${d.name} ${d.town}`.toLowerCase().includes(q)));
+  $("#districts").innerHTML=rows.map(d=>`<article class="district"><div><h3>${escapeHtml(d.name)}</h3><p>${escapeHtml(d.town)} · ${escapeHtml(d.counties.join(", "))} County</p><small>${escapeHtml(d.detail||"No additional details")}${d.checkedAt?" · Checked "+new Date(d.checkedAt).toLocaleString():""}</small>${d.sourceUrl?`<small><a href="${safeUrl(d.sourceUrl)}" target="_blank" rel="noopener">Announcement source ↗</a></small>`:""}</div><span class="pill ${statusClass(d.status)}">${d.status==="UNCONFIRMED"?"Unconfirmed":d.status[0]+d.status.slice(1).toLowerCase()}</span></article>`).join("")||"<p>No districts match your search.</p>";
+}
+function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function safeUrl(s=""){try{const u=new URL(s);return ["https:","http:"].includes(u.protocol)?u.href:"#"}catch{return "#"}}
+async function refresh(){
+  $("#refresh").disabled=true; $("#refresh").textContent="Checking…";
+  try{
+    const r=await fetch("/data/status.json?ts="+Date.now(),{cache:"no-store"});
+    if(r.ok){const data=await r.json();if(Array.isArray(data.districts))districts=data.districts;$("#last-updated").textContent=data.updatedAt?new Date(data.updatedAt).toLocaleString():"Not reported";}
+    else $("#last-updated").textContent="No published check data";
+  }catch{$("#last-updated").textContent="Offline / not deployed";}
+  render();$("#refresh").disabled=false;$("#refresh").textContent="↻ Refresh";
+}
+$("#county").addEventListener("change",render);$("#search").addEventListener("input",render);$("#refresh").addEventListener("click",refresh);
+let installPrompt;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;$("#install").hidden=false});
+$("#install").addEventListener("click",async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null}else alert("On iPhone/iPad: tap Share, then Add to Home Screen.")});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+render();refresh();setInterval(refresh,30*60*1000);
